@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <title>IncidentInsight</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 720px;
+      margin: 3rem auto;
+      padding: 0 1rem;
+      color: #233047;
+    }
+
+    h1 {
+      color: #174b70;
+    }
+
+    label {
+      display: block;
+      margin-top: 1rem;
+    }
+
+    input, textarea, button {
+      margin-top: 0.4rem;
+      font: inherit;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 80px;
+    }
+
+    button {
+      padding: 0.6rem 1rem;
+      cursor: pointer;
+    }
+
+    li {
+      margin: 1rem 0;
+      overflow-wrap: anywhere;
+    }
+
+    #message {
+      color: #174b70;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>IncidentInsight</h1>
+  <p>Upload and review fictional incident reports.</p>
+
+  <form id="upload-form">
+    <label for="description">Description</label>
+    <textarea
+      id="description"
+      name="description"
+      required
+    ></textarea>
+
+    <label for="file">Report file</label>
+    <input
+      id="file"
+      name="file"
+      type="file"
+      required
+    >
+
+    <p>
+      <button type="submit">Upload report</button>
+    </p>
+  </form>
+
+  <p id="message" aria-live="polite"></p>
+
+  <h2>Uploaded reports</h2>
+  <ul id="reports"></ul>
+
+  <script>
+    const API_URL = "http://127.0.0.1:8001";
+
+    const message = document.getElementById("message");
+    const list = document.getElementById("reports");
+
+    async function loadReports() {
+      const response = await fetch(`${API_URL}/reports`);
+
+      if (!response.ok) {
+        throw new Error("Could not load reports.");
+      }
+
+      const reports = await response.json();
+      list.replaceChildren();
+
+      for (const report of reports) {
+        const item = document.createElement("li");
+        const description = document.createElement("span");
+        const link = document.createElement("a");
+
+        description.textContent = `${report.description} — `;
+
+        link.textContent = report.filename;
+        link.href =
+          `${API_URL}/reports/${encodeURIComponent(report.id)}/download`;
+
+        item.append(description, link);
+        list.append(item);
+      }
+    }
+
+    document.getElementById("upload-form").addEventListener(
+      "submit",
+      async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        message.textContent = "Uploading...";
+
+        try {
+          const response = await fetch(`${API_URL}/reports`, {
+            method: "POST",
+            body: new FormData(form),
+          });
+
+          if (!response.ok) {
+            throw new Error("Upload failed.");
+          }
+
+          form.reset();
+          message.textContent = "Report uploaded.";
+
+          await loadReports();
+        } catch (error) {
+          message.textContent = error.message;
+        }
+      }
+    );
+
+    loadReports().catch(() => {
+      message.textContent =
+        "Could not connect to the API. Is it running?";
+    });
+  </script>
+</body>
+</html>
