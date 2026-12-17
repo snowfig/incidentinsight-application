@@ -14,6 +14,7 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 
 STORAGE_ACCOUNT = os.getenv("AZURE_STORAGE_ACCOUNT")
 CONTAINER_NAME = os.getenv("AZURE_STORAGE_CONTAINER", "incident-reports")
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 
 app = FastAPI(title="IncidentInsight API")
 
@@ -54,29 +55,38 @@ def valid_report_id(report_id: str) -> bool:
 def health():
     return {"status": "ok"}
 
-
 @app.post("/reports")
 async def upload_report(
     description: str = Form(...),
     file: UploadFile = File(...),
 ):
-    if not description.strip():
-        raise HTTPException(status_code=400, detail="Description is required.")
-
-    report_id = uuid4().hex
-    filename = Path(file.filename or "file").name
-    description = description.strip()
-
-    report = {
-        "id": report_id,
-        "filename": filename,
-        "description": description,
-    }
-
     try:
+        if not description.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Description is required.",
+            )
+
+        # Read one byte beyond the limit so oversized files are rejected.
+        content = await file.read(MAX_UPLOAD_BYTES + 1)
+
+        if len(content) > MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail="File is too large. Maximum size is 5 MB.",
+            )
+
+        report_id = uuid4().hex
+        filename = Path(file.filename or "file").name
+        description = description.strip()
+
+        report = {
+            "id": report_id,
+            "filename": filename,
+            "description": description,
+        }
+
         if STORAGE_ACCOUNT:
-            # This prototype accepts small test files.
-            content = await file.read()
             container_client().upload_blob(
                 name=report_id,
                 data=content,
@@ -89,16 +99,15 @@ async def upload_report(
             data_path = UPLOAD_DIR / f"{report_id}.data"
             metadata_path = UPLOAD_DIR / f"{report_id}.json"
 
-            with data_path.open("wb") as target:
-                while chunk := await file.read(1024 * 1024):
-                    target.write(chunk)
+            data_path.write_bytes(content)
+            metadata_path.write_text(
+                json.dumps(report),
+                encoding="utf-8",
+            )
 
-            metadata_path.write_text(json.dumps(report), encoding="utf-8")
+        return report
     finally:
         await file.close()
-
-    return report
-
 
 @app.get("/reports")
 def list_reports():
