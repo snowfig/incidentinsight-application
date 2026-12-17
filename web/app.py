@@ -1,6 +1,7 @@
 import re
 import threading
 import time
+import os
 from collections import deque
 
 import requests
@@ -11,7 +12,7 @@ app = Flask(__name__, static_folder=None)
 # Maximum HTTP request size: 5 MB file plus room for form fields.
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024 + 128 * 1024
 
-API_BASE = "http://10.10.1.4:8001"
+API_BASE = os.environ["API_BASE_URL"].rstrip("/")
 REPORT_ID = re.compile(r"^[0-9a-f]{32}$")
 
 # Basic limit for this website process: at most 10 uploads per minute.
