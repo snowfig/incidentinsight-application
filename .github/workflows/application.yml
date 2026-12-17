@@ -35,10 +35,13 @@ jobs:
           zip -r ../website.zip app.py index.html requirements.txt
 
       - name: Deploy website to Azure App Service
+        env:
+          RESOURCE_GROUP: ${{ secrets.AZURE_RESOURCE_GROUP }}
+          WEBAPP_NAME: ${{ secrets.AZURE_WEBAPP_NAME }}
         run: |
           az webapp deploy \
-            --resource-group rg-incidentinsight \
-            --name incidentinsight-web-snowfig0977811 \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "$WEBAPP_NAME" \
             --src-path website.zip \
             --type zip
 
