@@ -64,3 +64,75 @@ jobs:
 
       - name: Test upload, listing and download
         run: python -m pytest -q
+
+  deploy-api:
+    needs: test
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Check out tested application commit
+        uses: actions/checkout@v4
+
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy API to VM
+        env:
+          RESOURCE_GROUP: ${{ secrets.AZURE_RESOURCE_GROUP }}
+          API_VM_NAME: ${{ secrets.AZURE_API_VM_NAME }}
+        run: |
+          set -euo pipefail
+
+          test -n "$RESOURCE_GROUP"
+          test -n "$API_VM_NAME"
+
+          # Package only the API files from this checked-out commit.
+          tar -czf /tmp/incidentinsight-api.tar.gz api/
+
+          # Create the script that Azure will run on the VM.
+          cat > /tmp/deploy-incidentinsight-api.sh <<'SCRIPT'
+          #!/bin/bash
+          set -euo pipefail
+          mkdir -p /opt/incidentinsight
+          base64 -d <<'API_ARCHIVE' | tar -xz -C /opt/incidentinsight
+          SCRIPT
+
+          base64 -w 0 /tmp/incidentinsight-api.tar.gz \
+            >> /tmp/deploy-incidentinsight-api.sh
+
+          cat >> /tmp/deploy-incidentinsight-api.sh <<'SCRIPT'
+
+          API_ARCHIVE
+          chown -R azureuser:azureuser /opt/incidentinsight/api
+          /opt/incidentinsight/.venv/bin/pip install \
+            -r /opt/incidentinsight/api/requirements.txt
+          systemctl restart incidentinsight-api
+          systemctl is-active --quiet incidentinsight-api
+          echo API_DEPLOYMENT_SUCCEEDED
+          SCRIPT
+
+          result="$(
+            az vm run-command invoke \
+              --resource-group "$RESOURCE_GROUP" \
+              --name "$API_VM_NAME" \
+              --command-id RunShellScript \
+              --scripts @/tmp/deploy-incidentinsight-api.sh \
+              --query "value[0].message" \
+              --output tsv
+          )"
+
+          if [[ "$result" != *"API_DEPLOYMENT_SUCCEEDED"* ]]; then
+            echo "API deployment did not report success."
+            echo "$result"
+            exit 1
+          fi
+
+          echo "API deployment completed and the service is active."
