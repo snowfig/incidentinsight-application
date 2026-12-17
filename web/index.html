@@ -42,10 +42,21 @@ async function loadReports() {
 document.getElementById("upload-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
+  const file = form.elements.file.files[0];
+  const maxFileSize = 5 * 1024 * 1024;
+
+  if (file && file.size > maxFileSize) {
+    message.textContent = "File is too large. Maximum size: 5 MB.";
+    return;
+  }
   message.textContent = "Uploading...";
   try {
     const response = await fetch(`${API_URL}/reports`, {method: "POST", body: new FormData(form)});
+    if (response.status === 413) {
+      throw new Error("File is too large. Maximum size: 5 MB.");
+    }
     if (!response.ok) throw new Error("Upload failed.");
+
     form.reset();
     message.textContent = "Report uploaded.";
     try { await loadReports(); } catch { message.textContent = "Report uploaded, but the list could not be refreshed."; }
