@@ -88,6 +88,7 @@ jobs:
         env:
           RESOURCE_GROUP: ${{ secrets.AZURE_RESOURCE_GROUP }}
           API_VM_NAME: ${{ secrets.AZURE_API_VM_NAME }}
+          API_VM_NAME_SECONDARY: ${{ secrets.AZURE_API_VM_NAME_SECONDARY }}
         run: |
           set -euo pipefail
 
@@ -98,6 +99,11 @@ jobs:
 
           if [ -z "$API_VM_NAME" ]; then
             echo "::error::AZURE_API_VM_NAME is missing or empty."
+            exit 1
+          fi
+
+          if [ -z "$API_VM_NAME_SECONDARY" ]; then
+            echo "::error::AZURE_API_VM_NAME_SECONDARY is missing or empty."
             exit 1
           fi
 
@@ -126,20 +132,24 @@ jobs:
           echo API_DEPLOYMENT_SUCCEEDED
           SCRIPT
 
-          result="$(
-            az vm run-command invoke \
-              --resource-group "$RESOURCE_GROUP" \
-              --name "$API_VM_NAME" \
-              --command-id RunShellScript \
-              --scripts @/tmp/deploy-incidentinsight-api.sh \
-              --query "value[0].message" \
-              --output tsv
-          )"
+          for vm in "$API_VM_NAME" "$API_VM_NAME_SECONDARY"; do
+            echo "Deploying API to $vm"
 
-          if [[ "$result" != *"API_DEPLOYMENT_SUCCEEDED"* ]]; then
-            echo "API deployment did not report success."
-            echo "$result"
-            exit 1
-          fi
+            result="$(
+              az vm run-command invoke \
+                --resource-group "$RESOURCE_GROUP" \
+                --name "$vm" \
+                --command-id RunShellScript \
+                --scripts @/tmp/deploy-incidentinsight-api.sh \
+                --query "value[0].message" \
+                --output tsv
+            )"
 
-          echo "API deployment completed and the service is active."
+            if [[ "$result" != *"API_DEPLOYMENT_SUCCEEDED"* ]]; then
+              echo "::error::API deployment failed on $vm."
+              echo "$result"
+              exit 1
+            fi
+
+            echo "API deployment completed on $vm."
+          done
