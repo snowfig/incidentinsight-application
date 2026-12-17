@@ -91,8 +91,15 @@ jobs:
         run: |
           set -euo pipefail
 
-          test -n "$RESOURCE_GROUP"
-          test -n "$API_VM_NAME"
+          if [ -z "$RESOURCE_GROUP" ]; then
+            echo "::error::AZURE_RESOURCE_GROUP is missing or empty."
+            exit 1
+          fi
+
+          if [ -z "$API_VM_NAME" ]; then
+            echo "::error::AZURE_API_VM_NAME is missing or empty."
+            exit 1
+          fi
 
           # Package only the API files from this checked-out commit.
           tar -czf /tmp/incidentinsight-api.tar.gz api/
