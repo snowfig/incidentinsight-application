@@ -1,30 +1,22 @@
 # IncidentInsight Application
-IncidentInsight is an application for reporting incidents. Users can upload a
-file with a description, view reports, and download them. Please keep in mind only files smaller than 5 mb can be uploaded and reported.
 
-Project folders:
-web/ – the Flask website
-api/ – the API that handles reports
-tests/ – the application tests
+This is the application for my Cloud for SSS project. It lets users upload incident reports with a description, view the reports, and download them again.
 
-The website connects to the API using the API_BASE_URL setting. In Azure, the
-API runs on a virtual machine and stores reports in Azure Blob Storage. It uses
-the VM's managed identity to access the storage container.
+The application has two parts:
+1. A website hosted on Azure App Service.
+2. An API hosted on two Azure virtual machines. Reports are stored in Azure Blob Storage.
 
-Running the tests:
-Install the dependencies and run the tests:
+## Testing
 
+From the application repository, install the dependencies and run the tests:
+
+```
 python -m pip install -r api/requirements.txt pytest httpx
 python -m pytest -q
+```
 
+## Deployment
 
-Deployment:
-When changes are pushed to main, GitHub Actions runs the tests. If they pass,
-the website is deployed to Azure App Service.
+GitHub Actions runs the tests before deploying the website and updating the API on both VMs. The workflow needs the required Azure identity, permissions, variables, and secrets.
 
-The API is deployed separately to a Linux virtual machine using Ansible.
-
-Infrastructure repository:
-The infrastructure repository contains the Terraform and Ansible files, along
-with workflows for checking the infrastructure. It links to this application
-repository using a Git submodule.
+The infrastructure is managed separately in the [infrastructure repository](https://github.com/snowfig/incidentinsight-infrastructure).
